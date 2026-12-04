@@ -1,32 +1,63 @@
-
-name: libdfp CI on x86-64
+name: Hardware DFP & libdfp CI
 
 on:
-  workflow_dispatch: 
+  workflow_dispatch:
   push:
     branches:
+      - main
       - master
   pull_request:
     branches:
+      - main
       - master
 
 jobs:
-  build:
+  dfp-validation:
+    name: DFP Validation (${{ matrix.node }})
     strategy:
+      fail-fast: false
       matrix:
         include:
-          - node: ubuntu-latest
-          - node: ubuntu-24.04
           - node: ubuntu-24.04-ppc64le
+            arch: ppc64le
+          - node: ubuntu-24.04-s390x
+            arch: s390x
           - node: ubuntu-22.04-ppc64le
+            arch: ppc64le
 
     runs-on: ${{ matrix.node }}
 
     steps:
-    - uses: actions/checkout@v7
+      - name: Checkout repository
+        uses: actions/checkout@v7
 
-    - name: Configure libdfp
-      env:
-        GHA_NODE: ${{ matrix.node }}
-      run: |
-        ls -a
+      - name: Ensure Go runtime
+        run: |
+          if ! command -v go >/dev/null 2>&1; then
+            echo "Installing Go via apt..."
+            sudo apt-get update -y
+            sudo apt-get install -y golang-go
+          fi
+          go version
+
+      - name: Run Hardware DFP Validation
+        run: |
+          echo "=== Running Hardware DFP Check ==="
+          go run tests/capability/files/dfpcheck.go
+
+      - name: Install libdfp Build Dependencies
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y build-essential autoconf automake libtool texinfo git
+
+      - name: Clone libdfp
+        run: |
+          git clone --depth 1 https://github.com/libdfp/libdfp.git /tmp/libdfp
+
+      - name: Build and Test libdfp
+        run: |
+          cd /tmp/libdfp
+          autoreconf -vfi
+          ./configure
+          make -j"$(nproc)"
+          make check
