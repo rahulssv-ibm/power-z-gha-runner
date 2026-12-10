@@ -36,7 +36,7 @@ jobs:
     #     limit-access-to-actor: false
         
   power_shell:
-    runs-on: ubuntu-24.04-ppc64le
+    runs-on: self-hosted
     steps:
     - uses: actions/checkout@v7
     # - name: Setup tmate session
