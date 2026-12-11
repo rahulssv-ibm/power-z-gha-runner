@@ -18,7 +18,7 @@ jobs:
           #   runner_owner: "actions-runner-ppc64le"
           #   runner_files: "/opt/runner-cache/_diag/Runner_*"
           #   worker_files: "/opt/runner-cache/_diag/Worker_*"
-          - os: ubuntu-24.04-ppc64le
+          - os: ubuntu-26.04-ppc64le-p10
             runner_owner: "actions-runner-ppc64le"
             runner_files: "/opt/runner-cache/_diag/Runner_*"
             worker_files: "/opt/runner-cache/_diag/Worker_*"
