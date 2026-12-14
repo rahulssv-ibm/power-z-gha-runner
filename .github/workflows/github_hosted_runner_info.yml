@@ -38,6 +38,10 @@ jobs:
 
       - name: Check docker config
         run: |
+          sudo apt-get update
+          sudo apt-get install -y jq
+          sudo systemctl restart docker
+          sudo -n true
           echo "----------------------------------------------------"
           echo "Verifying Docker Configuration (MTU & Ulimits)"
           echo "----------------------------------------------------"
