@@ -1,0 +1,31 @@
+name: Java Semeru 502
+on: workflow_dispatch
+
+jobs:
+  diagnose-semeru-502:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            arch: x64
+          - os: ubuntu-24.04-ppc64le-p10
+            arch: ppc64le
+          - os: ubuntu-24.04-s390x
+            arch: s390x
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Test Semeru, Temurin, and IBM APIs
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          for name_url in \
+            "adoptopenjdk-semeru|https://api.adoptopenjdk.net/v3/assets/version/%5B1.0,100.0%5D?os=linux&architecture=${ARCH}&image_type=jdk&release_type=ga&vendor=ibm&heap_size=normal&jvm_impl=openj9&page_size=20&page=0" \
+            "adoptium-temurin|https://api.adoptium.net/v3/assets/version/%5B1.0,100.0%5D?os=linux&architecture=${ARCH}&image_type=jdk&release_type=ga&jvm_impl=hotspot&page_size=20&page=0" \
+            "ibm-semeru-direct|https://ibm.com/semeru-runtimes/api/v3/assets/version/%5B1.0,100.0%5D?os=linux&architecture=${ARCH}&image_type=jdk&release_type=ga&vendor=ibm&heap_size=normal&jvm_impl=openj9&page_size=20&page=0"
+          do
+            name="${name_url%%|*}"
+            url="${name_url#*|}"
+            echo "=== ${name} (${ARCH}) ==="
+            curl -i -sS --max-time 30 "${url}" | head -n 25
+          done
