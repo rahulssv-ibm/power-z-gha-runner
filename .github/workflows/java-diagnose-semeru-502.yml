@@ -1,5 +1,10 @@
 name: Java Semeru 502
-on: workflow_dispatch
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   diagnose-semeru-502:
@@ -15,10 +20,18 @@ jobs:
             arch: s390x
     runs-on: ${{ matrix.os }}
     steps:
-      - name: Test Semeru, Temurin, and IBM APIs
+      - name: Check Semeru, Temurin, and IBM API HTTP status
         env:
           ARCH: ${{ matrix.arch }}
+          RUNNER_OS_LABEL: ${{ matrix.os }}
         run: |
+          {
+            echo "### API Diagnostics (${RUNNER_OS_LABEL} / ${ARCH})"
+            echo ""
+            echo "| Endpoint | HTTP Status | Server / Proxy Headers |"
+            echo "| :--- | :--- | :--- |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
           for name_url in \
             "adoptopenjdk-semeru|https://api.adoptopenjdk.net/v3/assets/version/%5B1.0,100.0%5D?os=linux&architecture=${ARCH}&image_type=jdk&release_type=ga&vendor=ibm&heap_size=normal&jvm_impl=openj9&page_size=20&page=0" \
             "adoptium-temurin|https://api.adoptium.net/v3/assets/version/%5B1.0,100.0%5D?os=linux&architecture=${ARCH}&image_type=jdk&release_type=ga&jvm_impl=hotspot&page_size=20&page=0" \
@@ -26,6 +39,55 @@ jobs:
           do
             name="${name_url%%|*}"
             url="${name_url#*|}"
-            echo "=== ${name} (${ARCH}) ==="
-            curl -i -sS --max-time 30 "${url}" | head -n 25
+            hdr_file="/tmp/${name}.headers"
+
+            status=$(curl -sS -L --max-time 30 -D "$hdr_file" -o /dev/null -w '%{http_code}' "$url" || echo "curl-error")
+            meta=$(grep -iE '^(server|cf-ray|via|location):' "$hdr_file" | tr -d '\r' | paste -sd '; ' - || true)
+
+            echo "=== ${name} (${ARCH}) -> HTTP ${status} ==="
+            cat "$hdr_file"
+            echo "| \`${name}\` | \`${status}\` | \`${meta:-none}\` |" >> "$GITHUB_STEP_SUMMARY"
           done
+
+      - name: Repro - setup-java v5.2.0 (semeru)
+        id: semeru_v5
+        continue-on-error: true
+        uses: actions/setup-java@be666c2fcd27ec809703dec50e508c2fdc7f6654 # v5.2.0
+        with:
+          distribution: 'semeru'
+          architecture: ${{ matrix.arch }}
+          java-version: '17'
+          check-latest: true
+
+      - name: Test - setup-java v6 (semeru)
+        id: semeru_v6
+        continue-on-error: true
+        uses: actions/setup-java@v6
+        with:
+          distribution: 'semeru'
+          architecture: ${{ matrix.arch }}
+          java-version: '17'
+          check-latest: true
+
+      - name: Test - setup-java v5.2.0 (temurin)
+        id: temurin_v5
+        continue-on-error: true
+        uses: actions/setup-java@be666c2fcd27ec809703dec50e508c2fdc7f6654 # v5.2.0
+        with:
+          distribution: 'temurin'
+          architecture: ${{ matrix.arch }}
+          java-version: '17'
+          check-latest: true
+
+      - name: Verify Java binary and write step summary
+        if: always()
+        run: |
+          {
+            echo ""
+            echo "| setup-java Step | Outcome | Resolved Version |"
+            echo "| :--- | :--- | :--- |"
+            echo "| \`v5.2.0 + semeru\` | \`${{ steps.semeru_v5.outcome }}\` | \`${{ steps.semeru_v5.outputs.version }}\` |"
+            echo "| \`v6 + semeru\` | \`${{ steps.semeru_v6.outcome }}\` | \`${{ steps.semeru_v6.outputs.version }}\` |"
+            echo "| \`v5.2.0 + temurin\` | \`${{ steps.temurin_v5.outcome }}\` | \`${{ steps.temurin_v5.outputs.version }}\` |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          java -version || true
